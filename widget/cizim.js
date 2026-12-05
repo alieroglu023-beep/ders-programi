@@ -49,7 +49,7 @@ function harfEni(c) {
   if (c >= "0" && c <= "9") return 0.58;
   return 0.54;
 }
-const metinEni = (s, boy, kalin) => [...s].reduce((a, c) => a + harfEni(c), 0) * boy * (kalin ? 1.05 : 1);
+const metinEni = (s, boy, kalin) => [...s].reduce((a, c) => a + harfEni(c), 0) * boy * (kalin ? 1.05 : 1) * 1.06;   // 1.06: on the iPhone "Tıbbi Mikrobiyoloji" fits one line, "Anatomi LAB-Grup A" needs two
 
 // lines a text needs when wrapped word by word into the given width (CSS px)
 function satirGerek(y, genislik) {
@@ -102,6 +102,14 @@ function parcaBoylari(parcalar, gen, h) {
   const esnek = parcalar.filter(p => !p.bant).length || parcalar.length;
   return ist.map((v, i) => v + (parcalar[i].bant && esnek < parcalar.length ? 0 : (yer - top) / esnek));
 }
+// Long lab names, shortened in the widget only (the web page shows them in full)
+function kisalt(s) {
+  return (s || "")
+    .replace(/^Histoloji ve Embriyoloji LAB/, "Histoloji LAB")
+    .replace(/^Tıbbi Mikrobiyoloji LAB/, "Mikrobiyoloji LAB")
+    .replace(/^Tıbbi Biyokimya LAB/, "Biyokimya LAB");
+}
+
 // --- çizim ---
 function ciz(veri, bugunIso, boyut) {
   const u = boyut.w / 1000;                       // pt per CSS px
@@ -171,6 +179,7 @@ function ciz(veri, bugunIso, boyut) {
 
   // satır yükseklikleri: her satıra en az içeriği kadar yer, artan yer eşit paylaşılır (resimdeki tablo gibi)
   const satirlar = veri.satirlar;
+  for (const k of veri.kartlar) for (const p of k.parca || []) for (const y of p.yazi || []) if (y.tur === "t") y.metin = kisalt(y.metin);
   const kart = {};
   for (const k of veri.kartlar) kart[`${k.satir},${k.gun}`] = k;
   const ortu = {};   // rows covered by a taller card
