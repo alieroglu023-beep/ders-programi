@@ -171,7 +171,10 @@ function ciz(veri, bugunIso, boyut) {
   ust.addSpacer();
   const sag = ust.addStack(); sag.layoutVertically(); sag.bottomAlignContent();
   const hf = yaz(sag, veri.hafta, 19, true); hf.rightAlignText(); hf.lineLimit = 1;
-  const ar = yaz(sag, veri.aralik, 14, false, GRI); ar.rightAlignText(); ar.lineLimit = 1;
+  // when the widget was last drawn (Turkey time): shows at a glance whether the phone has redrawn it
+  const simdi = new Date(Date.now() + 3 * 3600e3);
+  const saat = String(simdi.getUTCHours()).padStart(2, "0") + ":" + String(simdi.getUTCMinutes()).padStart(2, "0");
+  const ar = yaz(sag, veri.aralik + " · " + saat, 14, false, GRI); ar.rightAlignText(); ar.lineLimit = 1;
   w.addSpacer(pt(OLCU.ustBosluk));
 
   // gün başlıkları
