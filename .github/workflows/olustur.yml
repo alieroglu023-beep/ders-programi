@@ -1,0 +1,52 @@
+name: Ders programı resimleri
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '5 21 * * *'   # her gece 00:05 (Türkiye saati)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  olustur:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Yazı tipi
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter
+
+      # önceki çalıştırmanın resimleri: sadece değişen günler yeniden çizilir
+      - uses: actions/cache@v4
+        with:
+          path: site
+          key: site-${{ github.run_id }}
+          restore-keys: site-
+
+      - name: Resimleri üret
+        shell: pwsh
+        run: ./olustur.ps1
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  yayinla:
+    needs: olustur
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
