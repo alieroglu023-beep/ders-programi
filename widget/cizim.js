@@ -49,7 +49,40 @@ function harfEni(c) {
   if (c >= "0" && c <= "9") return 0.58;
   return 0.54;
 }
-const metinEni = (s, boy, kalin) => [...s].reduce((a, c) => a + harfEni(c), 0) * boy * (kalin ? 1.05 : 1) * 1.06;   // 1.06: on the iPhone "Tıbbi Mikrobiyoloji" fits one line, "Anatomi LAB-Grup A" needs two
+// Measured letter widths (em) of the font that actually draws the text, per size and weight: {"16.5|700": {"a": 0.55, ...}}.
+// The iPhone measures its own system font once (olcumYap, in a WebView) and keeps the result; the Android images are
+// measured in the browser that draws them. Without a measurement the rough table above is used.
+let OLCULEN = null;
+const agirlik = (boy, kalin) => kalin ? (boy >= 40 ? 800 : 700) : 400;
+const metinEni = (s, boy, kalin) => {
+  const tb = OLCULEN && OLCULEN[boy + "|" + agirlik(boy, kalin)];
+  // 1.06: on the iPhone "Tıbbi Mikrobiyoloji" fits one line, "Anatomi LAB-Grup A" needs two
+  const tahmin = c => harfEni(c) * (kalin ? 1.05 : 1) * 1.06;
+  return [...s].reduce((a, c) => a + (tb && tb[c] !== undefined ? tb[c] : tahmin(c)), 0) * boy;
+};
+// what to measure: every text size the drawing uses, at the size it is drawn (u = points per CSS px)
+const OLCU_BOYLARI = [[16.5, true], [15, false], [13.5, false], [16, true], [12.5, false], [12.5, true], [46, true]];
+const OLCU_HARFLER = "abcçdefgğhıijklmnoöpqrsştuüvwxyzABCÇDEFGĞHIİJKLMNOÖPQRSŞTUÜVWXYZ0123456789 .,:;'\"!?|/\\-–—()[]&+%*…·‑ âîûÂÎÛéÉ";
+function olcuIstegi(u, aile, aralik) {
+  return { aile, aralik: aralik || 0, harfler: OLCU_HARFLER,
+    liste: OLCU_BOYLARI.map(([boy, kalin]) => [boy + "|" + agirlik(boy, kalin), boy * u, agirlik(boy, kalin)]) };
+}
+// runs inside a web page (the WebView on the iPhone, the browser for Android): em width of every letter
+function olcJs(istek) {
+  const s = document.createElement("span");
+  s.style.cssText = "position:absolute;left:0;top:0;white-space:pre;-webkit-text-size-adjust:none;font-kerning:none;font-family:" + istek.aile + ";letter-spacing:" + istek.aralik + "em";
+  document.body.appendChild(s);
+  const out = {};
+  for (const [k, px, w] of istek.liste) {
+    s.style.fontSize = px + "px"; s.style.fontWeight = w;
+    const t = {};
+    for (const c of istek.harfler) { s.textContent = c.repeat(20); t[c] = s.getBoundingClientRect().width / 20 / px; }
+    out[k] = t;
+  }
+  s.remove();
+  return JSON.stringify(out);
+}
+function olcuAyarla(tablo) { OLCULEN = tablo && typeof tablo === "object" ? tablo : null; }
 
 // lines a text needs when wrapped word by word into the given width (CSS px)
 function satirGerek(y, genislik) {
@@ -68,7 +101,23 @@ function satirGerek(y, genislik) {
     toplam += satir;
   }
   return Math.min(toplam, o.enCok);
-}const satirBoyu = y => { const o = OLCU[y.tur] || OLCU.p; return o.boy * o.satir; };
+}
+// widest line of a text once wrapped word by word into the given width, and how many lines that makes
+// (a wrapped text is only as wide as its widest line, so that is what gets centred)
+function satirOlcusu(metin, boy, kalin, genislik) {
+  const bosluk = metinEni(" ", boy, kalin);
+  let en = 0, adet = 0;
+  for (const parca of (metin || "").split("\n")) {
+    let dolu = 0; adet++;
+    for (const k of parca.split(" ")) {
+      const n = metinEni(k, boy, kalin);
+      if (dolu && dolu + bosluk + n > genislik) { en = Math.max(en, dolu); adet++; dolu = n; } else dolu += (dolu ? bosluk : 0) + n;
+    }
+    en = Math.max(en, Math.min(dolu, genislik));
+  }
+  return { en, adet };
+}
+const satirBoyu = y => { const o = OLCU[y.tur] || OLCU.p; return o.boy * o.satir; };
 function parcaYuksekligi(p, genislik) {
   const ic = genislik - 2 * OLCU.icYatay;
   const yazilar = p.yazi || [];
@@ -174,7 +223,9 @@ function ciz(veri, bugunIso, boyut) {
   // when the widget was last drawn (Turkey time): shows at a glance whether the phone has redrawn it
   const simdi = new Date(Date.now() + 3 * 3600e3);
   const saat = String(simdi.getUTCHours()).padStart(2, "0") + ":" + String(simdi.getUTCMinutes()).padStart(2, "0");
-  const ar = yaz(sag, veri.aralik + " · " + saat, 14, false, GRI); ar.rightAlignText(); ar.lineLimit = 1;
+  // the Android images are drawn on the server ahead of time, so the clock would mean nothing there
+  const damga = typeof DAMGA_YOK === "undefined" ? " · " + saat : "";
+  const ar = yaz(sag, veri.aralik + damga, 14, false, GRI); ar.rightAlignText(); ar.lineLimit = 1;
   w.addSpacer(pt(OLCU.ustBosluk));
 
   // gün başlıkları
@@ -304,9 +355,14 @@ function ciz(veri, bugunIso, boyut) {
         // the phone lines texts up on the left of the card, so each line sits in a row pushed right by half the
         // room it leaves (a text that wraps fills the width and centres itself)
         const ic = gunW - 2 * OLCU.icYatay;
-        const en = Math.max(...(y.metin || "").split("\n").map(l => metinEni(l, st.boy, y.tur !== "p" && y.tur !== "w")));
-        // 10% margin: a line that only just fits gets no gap, else the gap would push its last word onto a new line
-        const sol = Math.max(0, (ic - en * 1.1) / 2);
+        const olcu = satirOlcusu(y.metin, st.boy, y.tur !== "p" && y.tur !== "w", ic);
+        const parcaSayisi = (y.metin || "").split("\n").length;
+        // a text that keeps its own lines has its line count pinned below, so it can sit right in the middle (if the phone's
+        // font is a bit wider it shrinks a little instead of wrapping); a wrapped text keeps a small margin, so the gap
+        // does not move a word onto yet another line
+        const tekSatir = olcu.adet <= parcaSayisi;
+        // the same gap goes on both sides, so the text is given exactly the width its lines were laid out for
+        const sol = Math.max(0, (ic - olcu.en * (tekSatir ? 1.03 : 1.05)) / 2);
         const sira = ps.addStack(); sira.layoutHorizontally();
         if (sol > 0.5) sira.addSpacer(pt(sol));
         const t = yaz(sira, (y.metin || "").replace(/-Grup ([A-Z])$/, "\u2011Grup\u00a0$1"), st.boy, y.tur === "big" ? 2 : y.tur === "t" ? 1 : 0, y.renk || KOYU);
@@ -314,9 +370,9 @@ function ciz(veri, bugunIso, boyut) {
         if (y.tur === "w") t.textOpacity = 0.68;
         // a centred text is meant to keep its own lines: pin the count so a slightly wider phone font
         // shrinks it a little (minimumScaleFactor) instead of wrapping a word and shifting it right
-        const parcaSayisi = (y.metin || "").split("\n").length;
-        t.lineLimit = sol > 0.5 ? Math.min(satir[j], parcaSayisi) : satir[j];
+        t.lineLimit = tekSatir ? Math.min(satir[j], parcaSayisi) : satir[j];
         t.minimumScaleFactor = y.tur === "big" ? 0.25 : 0.9;
+        if (sol > 0.5) sira.addSpacer(pt(sol));
       });
     });
   };
@@ -412,6 +468,33 @@ async function resimWidget(SITE, adaylar) {
   return w;
 }
 
+// The phone's own letter widths, measured once in a WebView and kept on the phone (measured again if the widget size or
+// the list of sizes changes). Measuring is tried in the widget too, but never holds it up for more than a few seconds.
+async function olcuHazirla(u) {
+  const fm = FileManager.local();
+  const yol = fm.joinPath(fm.documentsDirectory(), "ders-programi-olcu.json");
+  const imza = JSON.stringify(olcuIstegi(u, "-apple-system", 0));
+  try {
+    if (fm.fileExists(yol)) {
+      const k = JSON.parse(fm.readString(yol));
+      if (k.imza === imza) { olcuAyarla(k.tablo); return; }
+    }
+  } catch (e) { }
+  try {
+    const wv = new WebView();
+    const olc = (async () => {
+      await wv.loadHTML('<html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body></body></html>');
+      return JSON.parse(await wv.evaluateJavaScript("(" + olcJs.toString() + ")(" + imza + ")"));
+    })();
+    const zaman = new Promise(r => { const t = new Timer(); t.timeInterval = config.runsInWidget ? 4000 : 15000; t.schedule(() => r(null)); });
+    const tablo = await Promise.race([olc, zaman]);
+    if (tablo && tablo["15|400"] && tablo["15|400"]["a"] > 0.3 && tablo["15|400"]["a"] < 0.8) {
+      fm.writeString(yol, JSON.stringify({ imza, tablo }));
+      olcuAyarla(tablo);
+    }
+  } catch (e) { }
+}
+
 async function calistir(SITE) {
   const bugun = trBugun();
   const dow = bugun.getUTCDay();
@@ -422,7 +505,9 @@ async function calistir(SITE) {
   let w = null;
   if (aile === "large") {
     const veri = await veriYukle(SITE, iso(pazartesi));
-    if (veri) { try { w = ciz(veri, haftasonu ? "" : iso(bugun), widgetBoyutu()); } catch (e) { w = null; } }
+    const boyut = widgetBoyutu();
+    await olcuHazirla(boyut.w / 1000);
+    if (veri) { try { w = ciz(veri, haftasonu ? "" : iso(bugun), boyut); } catch (e) { w = null; } }
   }
   if (!w) {
     w = await resimWidget(SITE, haftasonu
@@ -440,4 +525,4 @@ async function calistir(SITE) {
   Script.complete();
 }
 
-module.exports = { calistir, ciz };
+module.exports = { calistir, ciz, olcuIstegi, olcJs, olcuAyarla };
