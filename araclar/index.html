@@ -47,7 +47,7 @@
   function show() {
     const w = day.getUTCDay(), weekend = w === 0 || w === 6;
     const mon = monday(day);
-    const src = (weekly || weekend) ? `hafta/${iso(mon)}.png` : `gun/${iso(day)}.png`;
+    const src = (weekly || weekend) ? `buyuk/hafta/${iso(mon)}.png` : `buyuk/gun/${iso(day)}.png`;
     img.onerror = () => { img.onerror = null; img.src = 'bu-hafta.png'; };
     img.src = src;
     document.getElementById('sub').textContent =
