@@ -33,7 +33,7 @@ function trBugun() {
 // Lesson text has one size everywhere, large enough to read; when a card has less room than its text needs,
 // lines are dropped (instructor first, then the end of the topic) instead of the text getting smaller.
 const OLCU = {
-  kenar: 14, ust: 40, ustBosluk: 8, gunBaslik: 40, aralik: 4, ara: 28, saatPay: 0.075,
+  kenar: 14, ust: 40, ustBosluk: 8, gunBaslik: 40, aralik: 4, ara: 18, saatPay: 0.075,
   t: { boy: 16.5, satir: 1.22, enCok: 3 }, p: { boy: 15, satir: 1.22, enCok: 3 },
   w: { boy: 13.5, satir: 1.22, enCok: 2 }, big: { boy: 46, satir: 1.1, enCok: 1 },
   bosluk: 2, icDikey: 4, icYatay: 5,
@@ -54,11 +54,14 @@ function harfEni(c) {
 // measured in the browser that draws them. Without a measurement the rough table above is used.
 let OLCULEN = null;
 const agirlik = (boy, kalin) => kalin ? (boy >= 40 ? 800 : 700) : 400;
-const metinEni = (s, boy, kalin) => {
+// 1.06: on the iPhone "Tıbbi Mikrobiyoloji" fits one line, "Anatomi LAB-Grup A" needs two
+const tahminEni = (c, kalin) => harfEni(c) * (kalin ? 1.05 : 1) * 1.06;
+// the rough width: decides how much room each card and line gets (kept as it was, so a card never loses a line)
+const metinEni = (s, boy, kalin) => [...s].reduce((a, c) => a + tahminEni(c, kalin), 0) * boy;
+// the measured width, when there is one: only used to break a text into lines and centre them
+const gercekEni = (s, boy, kalin) => {
   const tb = OLCULEN && OLCULEN[boy + "|" + agirlik(boy, kalin)];
-  // 1.06: on the iPhone "Tıbbi Mikrobiyoloji" fits one line, "Anatomi LAB-Grup A" needs two
-  const tahmin = c => harfEni(c) * (kalin ? 1.05 : 1) * 1.06;
-  return [...s].reduce((a, c) => a + (tb && tb[c] !== undefined ? tb[c] : tahmin(c)), 0) * boy;
+  return [...s].reduce((a, c) => a + (tb && tb[c] !== undefined ? tb[c] : tahminEni(c, kalin)), 0) * boy;
 };
 // what to measure: every text size the drawing uses, at the size it is drawn (u = points per CSS px)
 const OLCU_BOYLARI = [[16.5, true], [15, false], [13.5, false], [16, true], [12.5, false], [12.5, true], [46, true]];
@@ -102,20 +105,22 @@ function satirGerek(y, genislik) {
   }
   return Math.min(toplam, o.enCok);
 }
-// widest line of a text once wrapped word by word into the given width, and how many lines that makes
-// (a wrapped text is only as wide as its widest line, so that is what gets centred)
-function satirOlcusu(metin, boy, kalin, genislik) {
-  const bosluk = metinEni(" ", boy, kalin);
-  let en = 0, adet = 0;
+// A text broken into its lines here, word by word, by measured width: the phone is then given the lines themselves,
+// so it never wraps a word differently, and each line can be centred (the widest one decides where the text sits).
+function satirKir(metin, boy, kalin, genislik) {
+  const bosluk = gercekEni(" ", boy, kalin);
+  const satirlar = [];
+  let en = 0;
   for (const parca of (metin || "").split("\n")) {
-    let dolu = 0; adet++;
+    let satir = "", dolu = 0;
     for (const k of parca.split(" ")) {
-      const n = metinEni(k, boy, kalin);
-      if (dolu && dolu + bosluk + n > genislik) { en = Math.max(en, dolu); adet++; dolu = n; } else dolu += (dolu ? bosluk : 0) + n;
+      const n = gercekEni(k, boy, kalin);
+      if (satir && dolu + bosluk + n > genislik) { satirlar.push(satir); en = Math.max(en, dolu); satir = k; dolu = n; }
+      else { satir += (satir ? " " : "") + k; dolu += (dolu ? bosluk : 0) + n; }
     }
-    en = Math.max(en, Math.min(dolu, genislik));
+    satirlar.push(satir); en = Math.max(en, dolu);
   }
-  return { en, adet };
+  return { satirlar, en: Math.min(en, genislik) };
 }
 const satirBoyu = y => { const o = OLCU[y.tur] || OLCU.p; return o.boy * o.satir; };
 function parcaYuksekligi(p, genislik) {
@@ -211,9 +216,10 @@ function ciz(veri, bugunIso, boyut) {
   ust.layoutHorizontally(); ust.centerAlignContent();
   if (veri.komite) {
     const pill = ust.addStack();
-    pill.backgroundColor = renk(KOYU); pill.cornerRadius = pt(14);
+    // a white pill like the lesson cards (black was reserved for today's ring)
+    pill.backgroundColor = renk("#FFFFFF"); pill.cornerRadius = pt(14);
     pill.setPadding(pt(6), pt(12), pt(6), pt(12));
-    const k = yaz(pill, veri.komite, 14, true, "#FFFFFF"); k.lineLimit = 1;
+    const k = yaz(pill, veri.komite, 14, true, GRI); k.lineLimit = 1;
     ust.addSpacer(pt(12));
   }
   const ad = yaz(ust, veri.ad, 21, true); ad.lineLimit = 1; ad.minimumScaleFactor = 0.6;
@@ -241,14 +247,14 @@ function ciz(veri, bugunIso, boyut) {
     // the phone lines these up on the left: each sits in a row pushed right by half the room it leaves
     const ortaSira = en => { const r = s.addStack(); r.layoutHorizontally(); const sol = (gunW - en) / 2; if (sol > 0.5) r.addSpacer(pt(sol)); return r; };
     if (bugun) {
-      const pill = ortaSira(metinEni(gun.ad, 16, true) + 28).addStack();
+      const pill = ortaSira(gercekEni(gun.ad, 16, true) + 28).addStack();
       pill.backgroundColor = renk(KOYU); pill.cornerRadius = pt(12);
       pill.setPadding(pt(3), pt(14), pt(4), pt(14));
       yaz(pill, gun.ad, 16, true, "#FFFFFF").lineLimit = 1;
     } else {
-      const t = yaz(ortaSira(metinEni(gun.ad, 16, true)), gun.ad, 16, true); t.lineLimit = 1; t.minimumScaleFactor = 0.7;
+      const t = yaz(ortaSira(gercekEni(gun.ad, 16, true)), gun.ad, 16, true); t.lineLimit = 1; t.minimumScaleFactor = 0.7;
     }
-    const tr = yaz(ortaSira(metinEni(gun.tarih, 12.5, bugun)), gun.tarih, 12.5, bugun, bugun ? KOYU : GRI); tr.lineLimit = 1;
+    const tr = yaz(ortaSira(gercekEni(gun.tarih, 12.5, bugun)), gun.tarih, 12.5, bugun, bugun ? KOYU : GRI); tr.lineLimit = 1;
     s.addSpacer();
   });
 
@@ -341,7 +347,19 @@ function ciz(veri, bugunIso, boyut) {
       // centred by equal top/bottom padding, not by flexible spacers: on the phone a flexible spacer takes an equal
       // share of the height, which left the text room for one line only ("Anatomi LAB…")
       const satir = satirDagit(p, gunW, ph);
-      const dolu = (p.yazi || []).reduce((a, y, j) => a + (satir[j] ? Math.min(satir[j], satirGerek(y, gunW - 2 * OLCU.icYatay)) * satirBoyu(y) : 0), 0)
+      // each text broken into lines here ("LAB-Grup B" stays together: never a lone "B"), with a small margin so a
+      // slightly wider phone font only shrinks a line a little instead of wrapping it
+      const ic = gunW - 2 * OLCU.icYatay;
+      const kirik = (p.yazi || []).map((y, j) => {
+        const kir = gen => satirKir((y.metin || "").replace(/-Grup ([A-Z])$/, "‑Grup $1"),
+          (OLCU[y.tur] || OLCU.p).boy, y.tur !== "p" && y.tur !== "w", gen);
+        if (y.tur === "big") return kir(Infinity);   // a big title stays on one line and shrinks
+        // more lines than the card has room for: a little wider lines instead (the phone shrinks them to fit)
+        let gen = ic / 1.04, k = kir(gen);
+        while (satir[j] && k.satirlar.length > satir[j] && gen < ic / 0.9) { gen *= 1.03; k = kir(gen); }
+        return k;
+      }).map(k => ({ satirlar: k.satirlar, en: Math.min(k.en, ic) }));
+      const dolu = (p.yazi || []).reduce((a, y, j) => a + (satir[j] ? Math.min(satir[j], kirik[j].satirlar.length) * satirBoyu(y) : 0), 0)
         + OLCU.bosluk * Math.max(0, satir.filter(Boolean).length - 1);
       const dikey = Math.max(OLCU.icDikey / 2, (ph - dolu) / 2 - 1);
       ps.setPadding(pt(dikey), pt(OLCU.icYatay), pt(dikey), pt(OLCU.icYatay));
@@ -351,28 +369,19 @@ function ciz(veri, bugunIso, boyut) {
         if (!ilk) ps.addSpacer(pt(OLCU.bosluk));
         ilk = false;
         const st = OLCU[y.tur] || OLCU.p;
-        // "LAB-Grup B" stays on one line (never a lone "B")
-        // the phone lines texts up on the left of the card, so each line sits in a row pushed right by half the
-        // room it leaves (a text that wraps fills the width and centres itself)
-        const ic = gunW - 2 * OLCU.icYatay;
-        const olcu = satirOlcusu(y.metin, st.boy, y.tur !== "p" && y.tur !== "w", ic);
-        const parcaSayisi = (y.metin || "").split("\n").length;
-        // a text that keeps its own lines has its line count pinned below, so it can sit right in the middle (if the phone's
-        // font is a bit wider it shrinks a little instead of wrapping); a wrapped text keeps a small margin, so the gap
-        // does not move a word onto yet another line
-        const tekSatir = olcu.adet <= parcaSayisi;
-        // the same gap goes on both sides, so the text is given exactly the width its lines were laid out for
-        const sol = Math.max(0, (ic - olcu.en * (tekSatir ? 1.03 : 1.05)) / 2);
+        // the phone lines texts up on the left of the card, so each text sits in a row pushed right by half the
+        // room its widest line leaves; its lines are centred under each other, and their count is pinned
+        const { satirlar, en } = kirik[j];
+        const sol = Math.max(0, (ic - en * 1.02) / 2);
         const sira = ps.addStack(); sira.layoutHorizontally();
         if (sol > 0.5) sira.addSpacer(pt(sol));
-        const t = yaz(sira, (y.metin || "").replace(/-Grup ([A-Z])$/, "\u2011Grup\u00a0$1"), st.boy, y.tur === "big" ? 2 : y.tur === "t" ? 1 : 0, y.renk || KOYU);
+        const t = yaz(sira, satirlar.join("\n"), st.boy, y.tur === "big" ? 2 : y.tur === "t" ? 1 : 0, y.renk || KOYU);
         t.centerAlignText();
         if (y.tur === "w") t.textOpacity = 0.68;
-        // a centred text is meant to keep its own lines: pin the count so a slightly wider phone font
-        // shrinks it a little (minimumScaleFactor) instead of wrapping a word and shifting it right
-        t.lineLimit = tekSatir ? Math.min(satir[j], parcaSayisi) : satir[j];
+        t.lineLimit = Math.min(satir[j], satirlar.length);
         t.minimumScaleFactor = y.tur === "big" ? 0.25 : 0.9;
-        if (sol > 0.5) sira.addSpacer(pt(sol));
+        // in the browser (the Android images) a text would otherwise take the whole row
+        if (sol > 0.5 && typeof document !== "undefined") sira.addSpacer(pt(sol));
       });
     });
   };
@@ -388,7 +397,18 @@ function ciz(veri, bugunIso, boyut) {
 
   bolumler.forEach(b => {
     w.addSpacer(pt(g));
-    if (!Array.isArray(b)) { araCubugu(w, satirlar[b.ara], W, yuk[b.ara]); return; }
+    if (!Array.isArray(b)) {
+      // a break across the whole week: its time in the hour column, the bar from Monday to Friday
+      const s = satirlar[b.ara], h = yuk[b.ara];
+      const sira = kutu(w, W, h); sira.layoutHorizontally(); sira.centerAlignContent();
+      const hc = kutu(sira, saatW, h); hc.layoutVertically(); hc.centerAlignContent();
+      hc.addSpacer();
+      const st = yaz(hc, s.saat || "", 10, false, GRI); st.centerAlignText(); st.lineLimit = 1; st.minimumScaleFactor = 0.5;
+      hc.addSpacer();
+      sira.addSpacer(pt(g));
+      araCubugu(sira, { ara: s.ara }, W - saatW - g, h);
+      return;
+    }
     const toplamH = b.reduce((a, r) => a + yuk[r], 0) + g * (b.length - 1);
     const sat = kutu(w, W, toplamH);
     sat.layoutHorizontally(); sat.topAlignContent();
