@@ -254,10 +254,13 @@ function ciz(veri, bugunIso, boyut) {
       const ps = kutu(s, gunW, ph);
       ps.layoutVertically(); ps.centerAlignContent();
       if (p.renk && p.renk.toUpperCase() !== "#FFFFFF" || p.yarim) ps.backgroundColor = renk(p.renk);
-      ps.setPadding(pt(OLCU.icDikey), pt(OLCU.icYatay), pt(OLCU.icDikey), pt(OLCU.icYatay));
-      // gaps only between texts (stack spacing would also add gaps around the centring spacers, which the estimate does not count)
-      ps.addSpacer();
+      // centred by equal top/bottom padding, not by flexible spacers: on the phone a flexible spacer takes an equal
+      // share of the height, which left the text room for one line only ("Anatomi LAB…")
       const satir = satirDagit(p, gunW, ph);
+      const dolu = (p.yazi || []).reduce((a, y, j) => a + (satir[j] ? Math.min(satir[j], satirGerek(y, gunW - 2 * OLCU.icYatay)) * satirBoyu(y) : 0), 0)
+        + OLCU.bosluk * Math.max(0, satir.filter(Boolean).length - 1);
+      const dikey = Math.max(OLCU.icDikey / 2, (ph - dolu) / 2 - 1);
+      ps.setPadding(pt(dikey), pt(OLCU.icYatay), pt(dikey), pt(OLCU.icYatay));
       let ilk = true;
       (p.yazi || []).forEach((y, j) => {
         if (!satir[j]) return;   // no room: this line is left out
@@ -271,7 +274,6 @@ function ciz(veri, bugunIso, boyut) {
         t.lineLimit = satir[j];
         t.minimumScaleFactor = y.tur === "big" ? 0.25 : 0.9;
       });
-      ps.addSpacer();
     });
   };
 
