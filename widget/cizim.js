@@ -57,13 +57,17 @@ function satirGerek(y, genislik) {
   if (y.tur === "big") return 1;
   const kalin = y.tur === "t";
   const bosluk = metinEni(" ", o.boy, kalin);
-  let satir = 1, dolu = 0;
-  for (const k of (y.metin || "").split(" ")) {
-    const n = metinEni(k, o.boy, kalin);
-    if (dolu && dolu + bosluk + n > genislik) { satir++; dolu = n; } else dolu += (dolu ? bosluk : 0) + n;
-    while (dolu > genislik) { satir++; dolu -= genislik; }
+  let toplam = 0;
+  for (const parca of (y.metin || "").split("\n")) {   // a written line break starts a new line
+    let satir = 1, dolu = 0;
+    for (const k of parca.split(" ")) {
+      const n = metinEni(k, o.boy, kalin);
+      if (dolu && dolu + bosluk + n > genislik) { satir++; dolu = n; } else dolu += (dolu ? bosluk : 0) + n;
+      while (dolu > genislik) { satir++; dolu -= genislik; }
+    }
+    toplam += satir;
   }
-  return Math.min(satir, o.enCok);
+  return Math.min(toplam, o.enCok);
 }const satirBoyu = y => { const o = OLCU[y.tur] || OLCU.p; return o.boy * o.satir; };
 function parcaYuksekligi(p, genislik) {
   const ic = genislik - 2 * OLCU.icYatay;
@@ -90,6 +94,12 @@ function satirDagit(p, genislik, h) {
         if (!hepsi) break;
       }
     }
+  }
+  // room left over: let texts run one line longer than estimated (the phone's font can be wider than the estimate)
+  for (const i of sira) {
+    if (!ver[i] || yazilar[i].tur === "big") continue;
+    const enCok = (OLCU[yazilar[i].tur] || OLCU.p).enCok;
+    while (ver[i] < enCok && satirBoyu(yazilar[i]) <= yer + 0.5) { yer -= satirBoyu(yazilar[i]); ver[i]++; }
   }
   return ver;
 }
@@ -179,7 +189,12 @@ function ciz(veri, bugunIso, boyut) {
 
   // satır yükseklikleri: her satıra en az içeriği kadar yer, artan yer eşit paylaşılır (resimdeki tablo gibi)
   const satirlar = veri.satirlar;
-  for (const k of veri.kartlar) for (const p of k.parca || []) for (const y of p.yazi || []) if (y.tur === "t") y.metin = kisalt(y.metin);
+  for (const k of veri.kartlar) for (const p of k.parca || []) for (const y of p.yazi || []) if (y.tur === "t") {
+    y.metin = kisalt(y.metin);
+    // "Anatomi LAB-Grup A" too wide for one line: the group goes on its own line ("Anatomi LAB" / "Grup A"), so it is never cut off
+    const m = y.metin.match(/^(.*\S)-(Grup [A-Z])$/);
+    if (m && metinEni(y.metin, OLCU.t.boy, true) * 1.1 > gunW - 2 * OLCU.icYatay) y.metin = m[1] + "\n" + m[2];
+  }
   const kart = {};
   for (const k of veri.kartlar) kart[`${k.satir},${k.gun}`] = k;
   const ortu = {};   // rows covered by a taller card
