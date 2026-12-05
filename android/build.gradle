@@ -1,0 +1,39 @@
+// The Android widget app. Built by .github/workflows/android.yml (needs no Android tools on your computer).
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'tr.dersprogrami.widget'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'tr.dersprogrami.widget'
+        minSdk 26
+        targetSdk 35
+        // every build gets a higher number, so a new APK installs over the old one
+        versionCode Integer.parseInt(System.getenv('SURUM') ?: '1')
+        versionName "1." + (System.getenv('SURUM') ?: '0')
+    }
+
+    // One fixed key, made by the workflow on its first run and kept in the repository (imza.jks.b64), so that every new APK is
+    // accepted as an update of the installed app. It only proves "same app as before"; it guards nothing secret.
+    signingConfigs {
+        imza {
+            storeFile file('imza.jks')
+            storePassword 'dersprogrami'
+            keyAlias 'ders'
+            keyPassword 'dersprogrami'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.imza
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
