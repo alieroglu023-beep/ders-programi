@@ -56,8 +56,12 @@ $baslangic = if ($Tumu) { [datetime]::MinValue } else { $bugun.AddDays(-7) }
 $isler = New-Object System.Collections.ArrayList
 foreach ($w in $weeks) {
   if ([datetime]$w.dates[4] -lt $baslangic) { continue }
-  [void]$isler.Add([pscustomobject]@{ name = "hafta/$($w.dates[0])"; html = (ConvertTo-WeekHtml $w) })
-  foreach ($d in $w.dates) { [void]$isler.Add([pscustomobject]@{ name = "gun/$d"; html = (ConvertTo-WeekHtml $w -Today $d) }) }
+  # widget size (gun/, hafta/): drawn straight at ~1000x1050 px, the shape of a large phone widget, so the phone never has to shrink it
+  # big size (buyuk/): 2000x2500 px for the web page
+  foreach ($v in @(@{ k = ''; w = 1150; h = 1208; s = '0.87' }, @{ k = 'buyuk/'; w = 1000; h = 1250; s = '2' })) {
+    [void]$isler.Add([pscustomobject]@{ name = "$($v.k)hafta/$($w.dates[0])"; w = $v.w; h = $v.h; s = $v.s; html = (ConvertTo-WeekHtml $w -Width $v.w -Height $v.h) })
+    foreach ($d in $w.dates) { [void]$isler.Add([pscustomobject]@{ name = "$($v.k)gun/$d"; w = $v.w; h = $v.h; s = $v.s; html = (ConvertTo-WeekHtml $w -Today $d -Width $v.w -Height $v.h) }) }
+  }
 }
 
 # render only pages whose HTML changed since the last run (site/.html keeps the previous HTML)
@@ -71,7 +75,7 @@ foreach ($is in $isler) {
   Save-Text $htmlYol $is.html
   $pngDir = Split-Path $pngYol -Parent; if (-not (Test-Path $pngDir)) { New-Item -ItemType Directory -Force -Path $pngDir | Out-Null }
   if (Test-Path $pngYol) { Remove-Item $pngYol -Force }
-  $bekleyen += [pscustomobject]@{ html = (Resolve-Path $htmlYol).Path; png = [IO.Path]::GetFullPath($pngYol) }
+  $bekleyen += [pscustomobject]@{ html = (Resolve-Path $htmlYol).Path; png = [IO.Path]::GetFullPath($pngYol); w = $is.w; h = $is.h; s = $is.s }
 }
 Write-Host "$($bekleyen.Count) resim çizilecek ($($isler.Count - $bekleyen.Count) tanesi değişmedi)."
 
@@ -79,7 +83,7 @@ function Start-Shot($b, [int]$Slot) {
   # every parallel browser gets its own profile folder (a shared one makes Chrome/Edge quit early)
   $profil = Join-Path ([IO.Path]::GetTempPath()) "dpw_profil_$Slot"
   $flags = @('--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
-    '--force-device-scale-factor=2', '--window-size=1000,1250')
+    "--force-device-scale-factor=$($b.s)", "--window-size=$($b.w),$($b.h)")
   if ($linux) {
     # on Linux hand each argument over as-is (no quoting rules involved)
     $si = New-Object System.Diagnostics.ProcessStartInfo $browser
