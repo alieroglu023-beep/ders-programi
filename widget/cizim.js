@@ -82,10 +82,11 @@ function satirDagit(p, genislik, h) {
   const yazilar = p.yazi || [];
   const gerek = yazilar.map(y => satirGerek(y, ic));
   const ver = yazilar.map(() => 0);
-  let yer = h - 2 * OLCU.icDikey;
+  let yer = h - 2 * OLCU.icDikey - 1.5;   // a little slack: when the phone runs out of room it cuts the title first
   const sira = yazilar.map((y, i) => i).sort((a, b) => (SIRA[yazilar[a].tur] || 1) - (SIRA[yazilar[b].tur] || 1) || a - b);
   for (const tur of [0, 1]) {
     for (const i of sira) {
+      if (sira.some(j => j !== i && sira.indexOf(j) < sira.indexOf(i) && !ver[j])) break;   // the topic before the instructor: once one is left out, so is what follows
       const hepsi = tur === 1 || SIRA[yazilar[i].tur] === 0;   // the lesson name is never cut short
       while (ver[i] < gerek[i] && (hepsi || ver[i] === 0)) {
         const m = satirBoyu(yazilar[i]) + (ver[i] === 0 && sira.some(j => ver[j] > 0) ? OLCU.bosluk : 0);
@@ -254,11 +255,14 @@ function ciz(veri, bugunIso, boyut) {
       ps.layoutVertically(); ps.centerAlignContent();
       if (p.renk && p.renk.toUpperCase() !== "#FFFFFF" || p.yarim) ps.backgroundColor = renk(p.renk);
       ps.setPadding(pt(OLCU.icDikey), pt(OLCU.icYatay), pt(OLCU.icDikey), pt(OLCU.icYatay));
-      ps.spacing = pt(OLCU.bosluk);
+      // gaps only between texts (stack spacing would also add gaps around the centring spacers, which the estimate does not count)
       ps.addSpacer();
       const satir = satirDagit(p, gunW, ph);
+      let ilk = true;
       (p.yazi || []).forEach((y, j) => {
         if (!satir[j]) return;   // no room: this line is left out
+        if (!ilk) ps.addSpacer(pt(OLCU.bosluk));
+        ilk = false;
         const st = OLCU[y.tur] || OLCU.p;
         // "LAB-Grup B" stays on one line (never a lone "B")
         const t = yaz(ps, (y.metin || "").replace(/-Grup ([A-Z])$/, "\u2011Grup\u00a0$1"), st.boy, y.tur === "big" ? 2 : y.tur === "t" ? 1 : 0, y.renk || KOYU);
