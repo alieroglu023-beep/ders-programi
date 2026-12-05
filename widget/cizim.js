@@ -184,15 +184,17 @@ function ciz(veri, bugunIso, boyut) {
     const s = kutu(bas, gunW, OLCU.gunBaslik);
     s.layoutVertically(); s.centerAlignContent();
     s.addSpacer();
+    // the phone lines these up on the left: each sits in a row pushed right by half the room it leaves
+    const ortaSira = en => { const r = s.addStack(); r.layoutHorizontally(); const sol = (gunW - en) / 2; if (sol > 0.5) r.addSpacer(pt(sol)); return r; };
     if (bugun) {
-      const pill = s.addStack();
+      const pill = ortaSira(metinEni(gun.ad, 16, true) + 28).addStack();
       pill.backgroundColor = renk(KOYU); pill.cornerRadius = pt(12);
       pill.setPadding(pt(3), pt(14), pt(4), pt(14));
       yaz(pill, gun.ad, 16, true, "#FFFFFF").lineLimit = 1;
     } else {
-      const t = yaz(s, gun.ad, 16, true); t.lineLimit = 1; t.minimumScaleFactor = 0.7;
+      const t = yaz(ortaSira(metinEni(gun.ad, 16, true)), gun.ad, 16, true); t.lineLimit = 1; t.minimumScaleFactor = 0.7;
     }
-    const tr = yaz(s, gun.tarih, 12.5, bugun, bugun ? KOYU : GRI); tr.lineLimit = 1;
+    const tr = yaz(ortaSira(metinEni(gun.tarih, 12.5, bugun)), gun.tarih, 12.5, bugun, bugun ? KOYU : GRI); tr.lineLimit = 1;
     s.addSpacer();
   });
 
@@ -289,8 +291,6 @@ function ciz(veri, bugunIso, boyut) {
         + OLCU.bosluk * Math.max(0, satir.filter(Boolean).length - 1);
       const dikey = Math.max(OLCU.icDikey / 2, (ph - dolu) / 2 - 1);
       ps.setPadding(pt(dikey), pt(OLCU.icYatay), pt(dikey), pt(OLCU.icYatay));
-      // an empty full-width strip: the column is as wide as the card, so short lines are centred, not pushed left
-      const cetvel = ps.addStack(); cetvel.size = new Size(Math.max(1, pt(gunW - 2 * OLCU.icYatay) - 1), 0.5);
       let ilk = true;
       (p.yazi || []).forEach((y, j) => {
         if (!satir[j]) return;   // no room: this line is left out
@@ -298,7 +298,14 @@ function ciz(veri, bugunIso, boyut) {
         ilk = false;
         const st = OLCU[y.tur] || OLCU.p;
         // "LAB-Grup B" stays on one line (never a lone "B")
-        const t = yaz(ps, (y.metin || "").replace(/-Grup ([A-Z])$/, "\u2011Grup\u00a0$1"), st.boy, y.tur === "big" ? 2 : y.tur === "t" ? 1 : 0, y.renk || KOYU);
+        // the phone lines texts up on the left of the card, so each line sits in a row pushed right by half the
+        // room it leaves (a text that wraps fills the width and centres itself)
+        const ic = gunW - 2 * OLCU.icYatay;
+        const en = Math.max(...(y.metin || "").split("\n").map(l => metinEni(l, st.boy, y.tur !== "p" && y.tur !== "w")));
+        const sol = en < ic ? (ic - en) / 2 : 0;
+        const sira = ps.addStack(); sira.layoutHorizontally();
+        if (sol > 0.5) sira.addSpacer(pt(sol));
+        const t = yaz(sira, (y.metin || "").replace(/-Grup ([A-Z])$/, "\u2011Grup\u00a0$1"), st.boy, y.tur === "big" ? 2 : y.tur === "t" ? 1 : 0, y.renk || KOYU);
         t.centerAlignText();
         if (y.tur === "w") t.textOpacity = 0.68;
         t.lineLimit = satir[j];
