@@ -1,4 +1,4 @@
-﻿# Draws one week as an HTML page (design "5. Bugün vurgulu"; without -Today it is "2. Modern").
+# Draws one week as an HTML page (design "5. Bugün vurgulu"; without -Today it is "2. Modern").
 # Cell fill colors come straight from the Excel file and are never changed.
 
 $script:TrDays = @('Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi')
@@ -162,6 +162,11 @@ document.querySelectorAll('.big').forEach(function (el) {
   el.style.overflowWrap = 'normal';
   while (size > 12 && (el.scrollWidth > seg.clientWidth - 12 || seg.scrollHeight > seg.clientHeight + 1)) { size -= 2; el.style.fontSize = size + 'px'; }
 });
+// safety net: if a crowded week is taller than the page, shrink the table so the last row is not cut off
+(function () {
+  var b = document.body, t = document.querySelector('table');
+  for (var z = 1, i = 0; i < 20 && b.scrollHeight > b.clientHeight + 1; i++) { z -= 0.02; t.style.zoom = z; }
+})();
 </script></body></html>
 '@)
   $sb.ToString()
