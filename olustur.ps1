@@ -144,7 +144,7 @@ foreach ($f in @('cizim.js', 'iphone.js')) { Copy-Item (Join-Path $kok "widget/$
 Copy-Item (Join-Path $kok 'araclar/index.html') (Join-Path $Cikti 'index.html') -Force
 
 # Android widget images: drawn by the same widget/cizim.js as the iPhone (through araclar/sahte-scriptable.js), one per
-# date from yesterday to a week ahead, 3x sharp (1092x1146 px), transparent outside the rounded corners.
+# date from yesterday to the end of the schedule, 3x sharp (1092x1146 px), transparent outside the rounded corners.
 # The phone picks android/<its date>.png, so the highlighted day changes at midnight even if this run is late.
 $androidDir = Join-Path $Cikti 'android'
 New-Item -ItemType Directory -Force -Path $androidDir | Out-Null
@@ -152,8 +152,12 @@ Get-ChildItem $androidDir -Filter '*.png' | Where-Object { $_.BaseName -match '^
 $sahte = [IO.File]::ReadAllText((Join-Path $kok 'araclar/sahte-scriptable.js'))
 $cizimJs = [IO.File]::ReadAllText((Join-Path $kok 'widget/cizim.js'))
 $androidIs = @()
-for ($i = -1; $i -le 8; $i++) {
-  $d = $bugun.AddDays($i); $iso = $d.ToString('yyyy-MM-dd')
+# every date up to the end of the schedule, so the phones keep working even if these nightly runs stop
+# (GitHub pauses them after 60 days without changes to the repository); a page that did not change is not drawn again
+$sonGun = ([datetime]$weeks[-1].dates[4]).AddDays(2)
+$androidHepsi = 0
+for ($d = $bugun.AddDays(-1); $d -le $sonGun; $d = $d.AddDays(1)) {
+  $iso = $d.ToString('yyyy-MM-dd')
   $vYol = Join-Path $Cikti "veri/$((Get-Monday $d).ToString('yyyy-MM-dd')).json"
   if (-not (Test-Path $vYol)) { continue }
   $html = @"
@@ -166,14 +170,19 @@ try { var m = module.exports; m.olcuAyarla(JSON.parse(m.olcJs(m.olcuIstegi(0.364
 catch (e) { document.body.textContent = 'HATA: ' + e.message; }
 </script></body></html>
 "@
-  $hYol = Join-Path $Cikti ".html/android/$iso.html"; Save-Text $hYol $html
-  $png = Join-Path $androidDir "$iso.png"; if (Test-Path $png) { Remove-Item $png -Force }
+  $androidHepsi++
+  $hYol = Join-Path $Cikti ".html/android/$iso.html"
+  $png = Join-Path $androidDir "$iso.png"
+  $eski = if (Test-Path $hYol) { [IO.File]::ReadAllText($hYol) } else { '' }
+  if ($eski -eq $html -and (Test-Path $png)) { continue }
+  Save-Text $hYol $html
+  if (Test-Path $png) { Remove-Item $png -Force }
   $androidIs += [pscustomobject]@{ html = (Resolve-Path $hYol).Path; png = [IO.Path]::GetFullPath($png); w = 364; h = 382; s = '3'; seffaf = $true }
 }
 Invoke-Shots $androidIs $Paralel
 $eksik = @($androidIs | Where-Object { -not (Test-Path $_.png) }); if ($eksik.Count) { Invoke-Shots $eksik 1 }
 $bugunPng = Join-Path $androidDir "$($bugun.ToString('yyyy-MM-dd')).png"
 if (Test-Path $bugunPng) { Copy-Item $bugunPng (Join-Path $androidDir 'bugun.png') -Force }
-Write-Host "Android: $(@(Get-ChildItem $androidDir -Filter '*.png').Count) resim."
+Write-Host "Android: $($androidIs.Count) resim çizildi ($($androidHepsi - $androidIs.Count) tanesi değişmedi), toplam $(@(Get-ChildItem $androidDir -Filter '*.png').Count)."
 if (-not (Test-Path (Join-Path $Cikti '.nojekyll'))) { Save-Text (Join-Path $Cikti '.nojekyll') '' }
 Write-Host "Bitti. Bugün ($($bugun.ToString('yyyy-MM-dd'))) için: $(Split-Path (Get-ImageFor $bugun) -Leaf)"
