@@ -84,6 +84,7 @@ function Start-Shot($b, [int]$Slot) {
   $profil = Join-Path ([IO.Path]::GetTempPath()) "dpw_profil_$Slot"
   $flags = @('--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
     "--force-device-scale-factor=$($b.s)", "--window-size=$($b.w),$($b.h)")
+  if ($b.PSObject.Properties['seffaf']) { $flags += '--default-background-color=00000000' }
   if ($linux) {
     # on Linux hand each argument over as-is (no quoting rules involved)
     $si = New-Object System.Diagnostics.ProcessStartInfo $browser
@@ -141,5 +142,38 @@ foreach ($w in $weeks) { Save-Text (Join-Path $Cikti "veri/$($w.dates[0]).json")
 New-Item -ItemType Directory -Force -Path (Join-Path $Cikti 'widget') | Out-Null
 foreach ($f in @('cizim.js', 'iphone.js')) { Copy-Item (Join-Path $kok "widget/$f") (Join-Path $Cikti "widget/$f") -Force }
 Copy-Item (Join-Path $kok 'araclar/index.html') (Join-Path $Cikti 'index.html') -Force
+
+# Android widget images: drawn by the same widget/cizim.js as the iPhone (through araclar/sahte-scriptable.js), one per
+# date from yesterday to a week ahead, 3x sharp (1092x1146 px), transparent outside the rounded corners.
+# The phone picks android/<its date>.png, so the highlighted day changes at midnight even if this run is late.
+$androidDir = Join-Path $Cikti 'android'
+New-Item -ItemType Directory -Force -Path $androidDir | Out-Null
+Get-ChildItem $androidDir -Filter '*.png' | Where-Object { $_.BaseName -match '^\d{4}-\d{2}-\d{2}$' -and $_.BaseName -lt $bugun.AddDays(-2).ToString('yyyy-MM-dd') } | Remove-Item -Force
+$sahte = [IO.File]::ReadAllText((Join-Path $kok 'araclar/sahte-scriptable.js'))
+$cizimJs = [IO.File]::ReadAllText((Join-Path $kok 'widget/cizim.js'))
+$androidIs = @()
+for ($i = -1; $i -le 8; $i++) {
+  $d = $bugun.AddDays($i); $iso = $d.ToString('yyyy-MM-dd')
+  $vYol = Join-Path $Cikti "veri/$((Get-Monday $d).ToString('yyyy-MM-dd')).json"
+  if (-not (Test-Path $vYol)) { continue }
+  $html = @"
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}#widget{border-radius:22px;overflow:hidden;width:364px;height:382px}</style></head><body>
+<script>window.EKRAN=[430,932];var DAMGA_YOK=true;</script>
+<script>$sahte</script>
+<script>$cizimJs</script>
+<script>
+try { var m = module.exports; m.olcuAyarla(JSON.parse(m.olcJs(m.olcuIstegi(0.364, FAM, 0)))); document.body.appendChild(m.ciz($([IO.File]::ReadAllText($vYol)), '$iso', { w: 364, h: 382 }).el); sigdir(); }
+catch (e) { document.body.textContent = 'HATA: ' + e.message; }
+</script></body></html>
+"@
+  $hYol = Join-Path $Cikti ".html/android/$iso.html"; Save-Text $hYol $html
+  $png = Join-Path $androidDir "$iso.png"; if (Test-Path $png) { Remove-Item $png -Force }
+  $androidIs += [pscustomobject]@{ html = (Resolve-Path $hYol).Path; png = [IO.Path]::GetFullPath($png); w = 364; h = 382; s = '3'; seffaf = $true }
+}
+Invoke-Shots $androidIs $Paralel
+$eksik = @($androidIs | Where-Object { -not (Test-Path $_.png) }); if ($eksik.Count) { Invoke-Shots $eksik 1 }
+$bugunPng = Join-Path $androidDir "$($bugun.ToString('yyyy-MM-dd')).png"
+if (Test-Path $bugunPng) { Copy-Item $bugunPng (Join-Path $androidDir 'bugun.png') -Force }
+Write-Host "Android: $(@(Get-ChildItem $androidDir -Filter '*.png').Count) resim."
 if (-not (Test-Path (Join-Path $Cikti '.nojekyll'))) { Save-Text (Join-Path $Cikti '.nojekyll') '' }
 Write-Host "Bitti. Bugün ($($bugun.ToString('yyyy-MM-dd'))) için: $(Split-Path (Get-ImageFor $bugun) -Leaf)"
