@@ -20,7 +20,8 @@ function ConvertTo-TrTitle([string]$s) {
   $out -join ' '
 }
 
-function ConvertTo-WeekHtml($Week, [string]$Today = '', [int]$Width = 1000, [int]$Height = 1250) {
+# -Compact: phone widget version, instructor lines hidden so the text can be drawn larger
+function ConvertTo-WeekHtml($Week, [string]$Today = '', [int]$Width = 1000, [int]$Height = 1250, [switch]$Compact) {
   $slots = @($Week.slots)
   $slotIndex = {
     param($row)
@@ -96,6 +97,7 @@ td.today .card{box-shadow:0 0 0 3px #111827,0 6px 14px rgba(17,24,39,.18)}
 tr.ara td{height:30px}
 .brk{height:30px;display:flex;align-items:center;justify-content:center;gap:12px;border-radius:999px;background:rgba(255,255,255,.7);font-size:13px;font-weight:700;color:#6B7280;letter-spacing:.6px}
 .brk span{font-weight:500;letter-spacing:0}
+$(if ($Compact) { '.w{display:none}' })
 </style></head><body>
 <div class="top">$(if ($kNo) { "<div class=`"pill`">$(ConvertTo-HtmlText $kNo)</div>" })<div class="name">$(ConvertTo-HtmlText $kName)</div><div class="week"><b>$(ConvertTo-HtmlText $weekLabel)</b><span>$(ConvertTo-HtmlText $range)</span></div></div>
 <table><colgroup><col style="width:9%"><col><col><col><col><col></colgroup>
