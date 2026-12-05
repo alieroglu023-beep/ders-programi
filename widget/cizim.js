@@ -29,43 +29,79 @@ function trBugun() {
   return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()));
 }
 
-// --- ölçüler (resimdeki CSS px) ---
+// --- ölçüler (CSS px: 1000 px = widget genişliği) ---
+// Lesson text has one size everywhere, large enough to read; when a card has less room than its text needs,
+// lines are dropped (instructor first, then the end of the topic) instead of the text getting smaller.
 const OLCU = {
-  kenar: 18, ust: 44, ustBosluk: 12, gunBaslik: 44, aralik: 5, ara: 30, saatPay: 0.09,
-  t: { boy: 13.5, satir: 1.2, en: 0.56 }, p: { boy: 13, satir: 1.2, en: 0.5 }, w: { boy: 11.5, satir: 1.2, en: 0.5 }, big: { boy: 46, satir: 1.1, en: 0.6 },
+  kenar: 14, ust: 40, ustBosluk: 8, gunBaslik: 40, aralik: 4, ara: 28, saatPay: 0.075,
+  t: { boy: 16.5, satir: 1.22, enCok: 3 }, p: { boy: 15, satir: 1.22, enCok: 3 },
+  w: { boy: 13.5, satir: 1.22, enCok: 2 }, big: { boy: 46, satir: 1.1, enCok: 1 },
+  bosluk: 2, icDikey: 4, icYatay: 5,
 };
+const SIRA = { t: 0, big: 0, p: 1, w: 2 };   // which lines get room first
 
-// estimated height of a text when wrapped word by word into the given width (CSS px), fonts scaled by f
-function yaziYuksekligi(y, genislik, f) {
+// approximate width of text in em (San Francisco proportions): narrow, wide, capital and ordinary letters
+function harfEni(c) {
+  if (" .,:;'!|/-()".includes(c)) return 0.3;
+  if ("iılIjtfrİ".includes(c)) return 0.3;
+  if ("mwMW".includes(c)) return 0.86;
+  if (c >= "A" && c <= "Z" || "ÇĞÖŞÜ".includes(c)) return 0.68;
+  if (c >= "0" && c <= "9") return 0.58;
+  return 0.54;
+}
+const metinEni = (s, boy, kalin) => [...s].reduce((a, c) => a + harfEni(c), 0) * boy * (kalin ? 1.05 : 1);
+
+// lines a text needs when wrapped word by word into the given width (CSS px)
+function satirGerek(y, genislik) {
   const o = OLCU[y.tur] || OLCU.p;
-  if (y.tur === "big") return o.boy * o.satir;
-  const harf = Math.max(4, Math.floor(genislik / (o.boy * f * o.en)));
+  if (y.tur === "big") return 1;
+  const kalin = y.tur === "t";
+  const bosluk = metinEni(" ", o.boy, kalin);
   let satir = 1, dolu = 0;
   for (const k of (y.metin || "").split(" ")) {
-    const n = k.length;
-    if (dolu && dolu + 1 + n > harf) { satir++; dolu = n; } else dolu += (dolu ? 1 : 0) + n;
-    if (dolu > harf) { satir += Math.floor(dolu / harf); dolu %= harf; }
+    const n = metinEni(k, o.boy, kalin);
+    if (dolu && dolu + bosluk + n > genislik) { satir++; dolu = n; } else dolu += (dolu ? bosluk : 0) + n;
+    while (dolu > genislik) { satir++; dolu -= genislik; }
   }
-  return satir * o.boy * f * o.satir;
-}
-function parcaYuksekligi(p, genislik, f) {
-  const ic = genislik - (p.yarim ? 12 : 16);
+  return Math.min(satir, o.enCok);
+}const satirBoyu = y => { const o = OLCU[y.tur] || OLCU.p; return o.boy * o.satir; };
+function parcaYuksekligi(p, genislik) {
+  const ic = genislik - 2 * OLCU.icYatay;
   const yazilar = p.yazi || [];
-  let h = p.yarim ? 8 : (p.bant ? 12 : 10);
-  for (const y of yazilar) h += yaziYuksekligi(y, ic, f);
-  h += (p.yarim ? 3 : 4) * Math.max(0, yazilar.length - 1);
+  let h = 2 * OLCU.icDikey + OLCU.bosluk * Math.max(0, yazilar.length - 1);
+  for (const y of yazilar) h += satirGerek(y, ic) * satirBoyu(y);
   return h;
 }
+// how many lines each text of a piece may use in height h: one line each by priority, then the rest
+function satirDagit(p, genislik, h) {
+  const ic = genislik - 2 * OLCU.icYatay;
+  const yazilar = p.yazi || [];
+  const gerek = yazilar.map(y => satirGerek(y, ic));
+  const ver = yazilar.map(() => 0);
+  let yer = h - 2 * OLCU.icDikey;
+  const sira = yazilar.map((y, i) => i).sort((a, b) => (SIRA[yazilar[a].tur] || 1) - (SIRA[yazilar[b].tur] || 1) || a - b);
+  for (const tur of [0, 1]) {
+    for (const i of sira) {
+      const hepsi = tur === 1 || SIRA[yazilar[i].tur] === 0;   // the lesson name is never cut short
+      while (ver[i] < gerek[i] && (hepsi || ver[i] === 0)) {
+        const m = satirBoyu(yazilar[i]) + (ver[i] === 0 && sira.some(j => ver[j] > 0) ? OLCU.bosluk : 0);
+        if (m > yer + 0.5) break;
+        yer -= m; ver[i]++;
+        if (!hepsi) break;
+      }
+    }
+  }
+  return ver;
+}
 // heights of a card's pieces: each gets what its text needs, what is left goes to the non-band pieces
-function parcaBoylari(parcalar, gen, h, f) {
+function parcaBoylari(parcalar, gen, h) {
   const cizgi = parcalar.some(p => p.yarim) ? 2 * (parcalar.length - 1) : 0;
-  const ist = parcalar.map(p => parcaYuksekligi(p, gen, f));
+  const ist = parcalar.map(p => parcaYuksekligi(p, gen));
   const top = ist.reduce((a, b) => a + b, 0), yer = h - cizgi;
   if (top >= yer) return ist.map(v => v * yer / top);
   const esnek = parcalar.filter(p => !p.bant).length || parcalar.length;
   return ist.map((v, i) => v + (parcalar[i].bant && esnek < parcalar.length ? 0 : (yer - top) / esnek));
 }
-
 // --- çizim ---
 function ciz(veri, bugunIso, boyut) {
   const u = boyut.w / 1000;                       // pt per CSS px
@@ -140,23 +176,21 @@ function ciz(veri, bugunIso, boyut) {
   const ortu = {};   // rows covered by a taller card
   for (const k of veri.kartlar) for (let r = k.satir + 1; r < k.satir + k.boy; r++) ortu[`${r},${k.gun}`] = true;
   const kesilen = r => veri.kartlar.some(k => k.satir < r && r < k.satir + k.boy);
-  const ihtiyacHesapla = f => satirlar.map((s, r) => {
+  const ihtiyac = satirlar.map((s, r) => {
     if (s.ara !== undefined) return OLCU.ara;
     let h = 34;
     for (let c = 0; c < 5; c++) {
       const k = kart[`${r},${c}`];
       if (!k || k.boy > 1) continue;
       const parcalar = k.parca || [];
-      const toplam = parcalar.reduce((a, p) => a + parcaYuksekligi(p, gunW, f), 0) + (parcalar.some(p => p.yarim) ? 2 * (parcalar.length - 1) : 0);
+      const toplam = parcalar.reduce((a, p) => a + parcaYuksekligi(p, gunW), 0) + (parcalar.some(p => p.yarim) ? 2 * (parcalar.length - 1) : 0);
       h = Math.max(h, toplam);
     }
     return h;
   });
   const govde = H - OLCU.ust - OLCU.ustBosluk - OLCU.gunBaslik - g * satirlar.length;
   const derslik = satirlar.map(s => s.ara === undefined);   // break rows keep their height
-  // a crowded week: rows shrink in proportion, and only the cards that then lack room draw their text smaller
-  const F = 1;
-  const ihtiyac = ihtiyacHesapla(F);
+  // a crowded week: rows shrink in proportion to what they need; cards then show fewer lines, never smaller text
   const sabit = ihtiyac.reduce((a, h, r) => a + (derslik[r] ? 0 : h), 0);
   const esnek = ihtiyac.reduce((a, h, r) => a + (derslik[r] ? h : 0), 0);
   const kalan = govde - sabit;
@@ -166,7 +200,7 @@ function ciz(veri, bugunIso, boyut) {
     const n = derslik.filter(Boolean).length;
     return h + (kalan - esnek) / n;
   });
-  ciz.son = { F, govde, ihtiyac, yuk };   // for checking the layout off the phone
+  ciz.son = { govde, ihtiyac, yuk };   // for checking the layout off the phone
 
   // full-width break bar
   const araCubugu = (yer, s, gen, h) => {
@@ -188,30 +222,27 @@ function ciz(veri, bugunIso, boyut) {
     if (!parcalar.length) return;
     // a cross lesson's halves are split by a thin white line
     const yarim = parcalar.some(p => p.yarim);
-    // one text size for the whole card: the largest whose estimate fits (smaller text also needs fewer lines)
-    const cizgi = yarim ? 2 * (parcalar.length - 1) : 0;
-    let olcek = F;
-    while (olcek > 0.62 && parcalar.reduce((a, p) => a + parcaYuksekligi(p, gunW, olcek), 0) > h - cizgi) olcek -= 0.02;
-    const boylar = parcaBoylari(parcalar, gunW, h, olcek);
+    const boylar = parcaBoylari(parcalar, gunW, h);
     parcalar.forEach((p, i) => {
       if (i > 0 && yarim) s.addSpacer(pt(2));
       const ph = boylar[i];
       const ps = kutu(s, gunW, ph);
       ps.layoutVertically(); ps.centerAlignContent();
       if (p.renk && p.renk.toUpperCase() !== "#FFFFFF" || p.yarim) ps.backgroundColor = renk(p.renk);
-      if (p.yarim) ps.setPadding(pt(4), pt(6), pt(4), pt(6)); else ps.setPadding(pt(5), pt(8), pt(5), pt(8));
-      ps.spacing = pt(p.yarim ? 3 : 4);
+      ps.setPadding(pt(OLCU.icDikey), pt(OLCU.icYatay), pt(OLCU.icDikey), pt(OLCU.icYatay));
+      ps.spacing = pt(OLCU.bosluk);
       ps.addSpacer();
-      // a piece with more text than room: all its lines shrink together, so the card keeps its look
-      for (const y of p.yazi || []) {
+      const satir = satirDagit(p, gunW, ph);
+      (p.yazi || []).forEach((y, j) => {
+        if (!satir[j]) return;   // no room: this line is left out
         const st = OLCU[y.tur] || OLCU.p;
         // "LAB-Grup B" stays on one line (never a lone "B")
-        const t = yaz(ps, (y.metin || "").replace(/-Grup ([A-Z])$/, "‑Grup $1"), y.tur === "big" ? st.boy : st.boy * olcek, y.tur === "big" ? 2 : y.tur === "t" ? 1 : 0, y.renk || KOYU);
+        const t = yaz(ps, (y.metin || "").replace(/-Grup ([A-Z])$/, "\u2011Grup\u00a0$1"), st.boy, y.tur === "big" ? 2 : y.tur === "t" ? 1 : 0, y.renk || KOYU);
         t.centerAlignText();
         if (y.tur === "w") t.textOpacity = 0.68;
-        t.lineLimit = y.tur === "big" ? 1 : y.tur === "w" ? 2 : 3;
-        t.minimumScaleFactor = y.tur === "big" ? 0.25 : 0.6;
-      }
+        t.lineLimit = satir[j];
+        t.minimumScaleFactor = y.tur === "big" ? 0.25 : 0.9;
+      });
       ps.addSpacer();
     });
   };
