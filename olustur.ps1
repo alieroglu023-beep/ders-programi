@@ -56,11 +56,14 @@ $baslangic = if ($Tumu) { [datetime]::MinValue } else { $bugun.AddDays(-7) }
 $isler = New-Object System.Collections.ArrayList
 foreach ($w in $weeks) {
   if ([datetime]$w.dates[4] -lt $baslangic) { continue }
-  # widget size (gun/, hafta/): drawn straight at ~1000x1050 px, the shape of a large phone widget, so the phone never has to shrink it
-  # big size (buyuk/): 2000x2500 px for the web page
-  foreach ($v in @(@{ k = ''; w = 1150; h = 1208; s = '0.87' }, @{ k = 'buyuk/'; w = 1000; h = 1250; s = '2' })) {
-    [void]$isler.Add([pscustomobject]@{ name = "$($v.k)hafta/$($w.dates[0])"; w = $v.w; h = $v.h; s = $v.s; html = (ConvertTo-WeekHtml $w -Width $v.w -Height $v.h) })
-    foreach ($d in $w.dates) { [void]$isler.Add([pscustomobject]@{ name = "$($v.k)gun/$d"; w = $v.w; h = $v.h; s = $v.s; html = (ConvertTo-WeekHtml $w -Today $d -Width $v.w -Height $v.h) }) }
+  # widget size (gun/, hafta/): drawn straight at ~1014x1065 px, the shape and pixel size of a large phone widget,
+  # without instructor names so the text can be ~30% larger
+  # big size (buyuk/): 2000x2500 px, everything shown, for the web page
+  # trial: only the weeks listed here get the larger, instructor-free widget; the rest keep the earlier widget layout
+  $kucuk = if ($w.dates[0] -in @('2026-12-07')) { @{ k = ''; w = 780; h = 819; s = '1.3'; c = $true } } else { @{ k = ''; w = 1150; h = 1208; s = '0.87'; c = $false } }
+  foreach ($v in @($kucuk, @{ k = 'buyuk/'; w = 1000; h = 1250; s = '2'; c = $false })) {
+    [void]$isler.Add([pscustomobject]@{ name = "$($v.k)hafta/$($w.dates[0])"; w = $v.w; h = $v.h; s = $v.s; html = (ConvertTo-WeekHtml $w -Width $v.w -Height $v.h -Compact:$v.c) })
+    foreach ($d in $w.dates) { [void]$isler.Add([pscustomobject]@{ name = "$($v.k)gun/$d"; w = $v.w; h = $v.h; s = $v.s; html = (ConvertTo-WeekHtml $w -Today $d -Width $v.w -Height $v.h -Compact:$v.c) }) }
   }
 }
 
