@@ -72,7 +72,7 @@ function satirGerek(y, genislik) {
 function parcaYuksekligi(p, genislik) {
   const ic = genislik - 2 * OLCU.icYatay;
   const yazilar = p.yazi || [];
-  let h = 2 * OLCU.icDikey + OLCU.bosluk * Math.max(0, yazilar.length - 1);
+  let h = 2 * OLCU.icDikey + 1.5 + OLCU.bosluk * Math.max(0, yazilar.length - 1);
   for (const y of yazilar) h += satirGerek(y, ic) * satirBoyu(y);
   return h;
 }
@@ -87,7 +87,7 @@ function satirDagit(p, genislik, h) {
   for (const tur of [0, 1]) {
     for (const i of sira) {
       if (sira.some(j => j !== i && sira.indexOf(j) < sira.indexOf(i) && !ver[j])) break;   // the topic before the instructor: once one is left out, so is what follows
-      const hepsi = tur === 1 || SIRA[yazilar[i].tur] === 0;   // the lesson name is never cut short
+      const hepsi = tur === 1 || (SIRA[yazilar[i].tur] || 1) <= 1;   // the lesson name, then the topic, in full before the instructor
       while (ver[i] < gerek[i] && (hepsi || ver[i] === 0)) {
         const m = satirBoyu(yazilar[i]) + (ver[i] === 0 && sira.some(j => ver[j] > 0) ? OLCU.bosluk : 0);
         if (m > yer + 0.5) break;
@@ -109,7 +109,15 @@ function parcaBoylari(parcalar, gen, h) {
   const cizgi = parcalar.some(p => p.yarim) ? 2 * (parcalar.length - 1) : 0;
   const ist = parcalar.map(p => parcaYuksekligi(p, gen));
   const top = ist.reduce((a, b) => a + b, 0), yer = h - cizgi;
-  if (top >= yer) return ist.map(v => v * yer / top);
+  if (top >= yer) {
+    // short of room: every piece first keeps room for its lesson name (so "Grup A" never goes), the rest is shared by need
+    const ic = gen - 2 * OLCU.icYatay;
+    const taban = parcalar.map((p, i) => Math.min(ist[i], 2 * OLCU.icDikey + 1.5 + (p.yazi || []).filter(y => SIRA[y.tur] === 0).reduce((a, y) => a + satirGerek(y, ic) * satirBoyu(y), 0)));
+    const tabanTop = taban.reduce((a, b) => a + b, 0);
+    if (tabanTop >= yer) return taban.map(v => v * yer / tabanTop);
+    const fazla = top - tabanTop;
+    return taban.map((v, i) => v + (fazla ? (ist[i] - v) * (yer - tabanTop) / fazla : 0));
+  }
   const esnek = parcalar.filter(p => !p.bant).length || parcalar.length;
   return ist.map((v, i) => v + (parcalar[i].bant && esnek < parcalar.length ? 0 : (yer - top) / esnek));
 }
@@ -190,6 +198,26 @@ function ciz(veri, bugunIso, boyut) {
 
   // satır yükseklikleri: her satıra en az içeriği kadar yer, artan yer eşit paylaşılır (resimdeki tablo gibi)
   const satirlar = veri.satirlar;
+  // A cross lab repeated over several hours (A does one lab while B does the other, then they swap):
+  // the first half of the run shows only the first lab's topic, the second half only the second lab's,
+  // so each topic gets room instead of both being cut short in every cell.
+  const caprazAnahtar = k => (k.parca || []).length === 2 && k.parca.every(p => p.yarim)
+    ? k.parca.map(p => ((p.yazi || []).find(y => y.tur === "t") || {}).metin || "").map(m => m.replace(/-Grup [A-Z]$/, "")).join("|") : null;
+  for (let gun = 0; gun < 5; gun++) {
+    const gunun = veri.kartlar.filter(k => k.gun === gun).sort((a, b) => a.satir - b.satir);
+    for (let i = 0; i < gunun.length;) {
+      const anahtar = caprazAnahtar(gunun[i]);
+      let j = i + 1;
+      while (anahtar && j < gunun.length && caprazAnahtar(gunun[j]) === anahtar && gunun[j].satir === gunun[j - 1].satir + gunun[j - 1].boy) j++;
+      const n = j - i;
+      if (n >= 2) for (let m = 0; m < n; m++) {
+        const sakla = m < n / 2 ? 1 : 0;   // the half whose topic and teacher are left out
+        const p = gunun[i + m].parca[sakla];
+        p.yazi = (p.yazi || []).filter(y => y.tur === "t");
+      }
+      i = j;
+    }
+  }
   for (const k of veri.kartlar) for (const p of k.parca || []) for (const y of p.yazi || []) if (y.tur === "t") {
     y.metin = kisalt(y.metin);
     // "Anatomi LAB-Grup A" too wide for one line: the group goes on its own line ("Anatomi LAB" / "Grup A"), so it is never cut off
@@ -261,6 +289,8 @@ function ciz(veri, bugunIso, boyut) {
         + OLCU.bosluk * Math.max(0, satir.filter(Boolean).length - 1);
       const dikey = Math.max(OLCU.icDikey / 2, (ph - dolu) / 2 - 1);
       ps.setPadding(pt(dikey), pt(OLCU.icYatay), pt(dikey), pt(OLCU.icYatay));
+      // an empty full-width strip: the column is as wide as the card, so short lines are centred, not pushed left
+      const cetvel = ps.addStack(); cetvel.size = new Size(Math.max(1, pt(gunW - 2 * OLCU.icYatay) - 1), 0.5);
       let ilk = true;
       (p.yazi || []).forEach((y, j) => {
         if (!satir[j]) return;   // no room: this line is left out
