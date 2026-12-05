@@ -1,4 +1,4 @@
-﻿<#
+<#
   Ders programı widget resimlerini üretir.
     site/gun/YYYY-MM-DD.png    o günün vurgulandığı hafta (5. tasarım)
     site/hafta/YYYY-MM-DD.png  pazartesi tarihli, vurgusuz hafta (2. tasarım)
@@ -78,11 +78,17 @@ Write-Host "$($bekleyen.Count) resim çizilecek ($($isler.Count - $bekleyen.Coun
 function Start-Shot($b, [int]$Slot) {
   # every parallel browser gets its own profile folder (a shared one makes Chrome/Edge quit early)
   $profil = Join-Path ([IO.Path]::GetTempPath()) "dpw_profil_$Slot"
-  $argv = @('--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--force-device-scale-factor=2',
-    '--window-size=1000,1250', "--user-data-dir=`"$profil`"", "--screenshot=`"$($b.png)`"", ([Uri]$b.html).AbsoluteUri)
-  $ek = @{}
-  if ($linux) { $argv = @('--no-sandbox') + $argv } else { $ek.WindowStyle = 'Hidden' }
-  Start-Process -FilePath $browser -ArgumentList $argv -PassThru @ek
+  $flags = @('--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
+    '--force-device-scale-factor=2', '--window-size=1000,1250')
+  if ($linux) {
+    # on Linux hand each argument over as-is (no quoting rules involved)
+    $si = New-Object System.Diagnostics.ProcessStartInfo $browser
+    $si.UseShellExecute = $false
+    foreach ($a in (@('--no-sandbox', '--disable-dev-shm-usage') + $flags + @("--user-data-dir=$profil", "--screenshot=$($b.png)", ('file://' + $b.html)))) { $si.ArgumentList.Add($a) }
+    return [System.Diagnostics.Process]::Start($si)
+  }
+  $argv = $flags + @("--user-data-dir=`"$profil`"", "--screenshot=`"$($b.png)`"", ([Uri]$b.html).AbsoluteUri)
+  Start-Process -FilePath $browser -ArgumentList $argv -PassThru -WindowStyle Hidden
 }
 function Invoke-Shots($Liste, [int]$N) {
   $yuva = New-Object object[] $N
