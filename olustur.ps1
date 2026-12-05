@@ -56,12 +56,9 @@ $baslangic = if ($Tumu) { [datetime]::MinValue } else { $bugun.AddDays(-7) }
 $isler = New-Object System.Collections.ArrayList
 foreach ($w in $weeks) {
   if ([datetime]$w.dates[4] -lt $baslangic) { continue }
-  # widget size (gun/, hafta/): drawn straight at ~1014x1065 px, the shape and pixel size of a large phone widget,
-  # without instructor names so the text can be ~30% larger
-  # big size (buyuk/): 2000x2500 px, everything shown, for the web page
-  # trial: only the weeks listed here get the larger, instructor-free widget; the rest keep the earlier widget layout
-  $kucuk = if ($w.dates[0] -in @('2026-12-07')) { @{ k = ''; w = 780; h = 819; s = '1.3'; c = $true } } else { @{ k = ''; w = 1150; h = 1208; s = '0.87'; c = $false } }
-  foreach ($v in @($kucuk, @{ k = 'buyuk/'; w = 1000; h = 1250; s = '2'; c = $false })) {
+  # widget size (gun/, hafta/): ~1000x1050 px, the shape of a large phone widget (used by phones not yet on widget/iphone.js
+  # and by small/medium widgets); big size (buyuk/): 2000x2500 px for the web page
+  foreach ($v in @(@{ k = ''; w = 1150; h = 1208; s = '0.87'; c = $false }, @{ k = 'buyuk/'; w = 1000; h = 1250; s = '2'; c = $false })) {
     [void]$isler.Add([pscustomobject]@{ name = "$($v.k)hafta/$($w.dates[0])"; w = $v.w; h = $v.h; s = $v.s; html = (ConvertTo-WeekHtml $w -Width $v.w -Height $v.h -Compact:$v.c) })
     foreach ($d in $w.dates) { [void]$isler.Add([pscustomobject]@{ name = "$($v.k)gun/$d"; w = $v.w; h = $v.h; s = $v.s; html = (ConvertTo-WeekHtml $w -Today $d -Width $v.w -Height $v.h -Compact:$v.c) }) }
   }
@@ -139,6 +136,10 @@ $veri = [ordered]@{
   haftalar   = @($weeks | ForEach-Object { [ordered]@{ pazartesi = $_.dates[0]; hafta = $_.week; komite = $_.committee } })
 }
 Save-Text (Join-Path $Cikti 'veri.json') ($veri | ConvertTo-Json -Depth 4)
+# every week as data (veri/<monday>.json) for the iPhone widget that draws itself, and its drawing code
+foreach ($w in $weeks) { Save-Text (Join-Path $Cikti "veri/$($w.dates[0]).json") ((ConvertTo-WeekData $w) | ConvertTo-Json -Depth 10 -Compress) }
+New-Item -ItemType Directory -Force -Path (Join-Path $Cikti 'widget') | Out-Null
+foreach ($f in @('cizim.js', 'iphone.js')) { Copy-Item (Join-Path $kok "widget/$f") (Join-Path $Cikti "widget/$f") -Force }
 Copy-Item (Join-Path $kok 'araclar/index.html') (Join-Path $Cikti 'index.html') -Force
 if (-not (Test-Path (Join-Path $Cikti '.nojekyll'))) { Save-Text (Join-Path $Cikti '.nojekyll') '' }
 Write-Host "Bitti. Bugün ($($bugun.ToString('yyyy-MM-dd'))) için: $(Split-Path (Get-ImageFor $bugun) -Leaf)"
