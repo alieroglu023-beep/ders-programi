@@ -244,17 +244,23 @@ function ciz(veri, bugunIso, boyut) {
     const s = kutu(bas, gunW, OLCU.gunBaslik);
     s.layoutVertically(); s.centerAlignContent();
     s.addSpacer();
-    // the phone lines these up on the left: each sits in a row pushed right by half the room it leaves
-    const ortaSira = en => { const r = s.addStack(); r.layoutHorizontally(); const sol = (gunW - en) / 2; if (sol > 0.5) r.addSpacer(pt(sol)); return r; };
+    // each line sits in a row as wide as the column, between two flexible spacers: it is centred by the phone itself,
+    // whatever the width of its font (a one-line text is never squeezed by them)
+    const ortaSira = ic => {
+      const r = s.addStack(); r.layoutHorizontally(); r.centerAlignContent(); r.size = new Size(pt(gunW), 0);
+      r.addSpacer(); const t = ic(r); r.addSpacer(); return t;
+    };
     if (bugun) {
-      const pill = ortaSira(gercekEni(gun.ad, 16, true) + 28).addStack();
-      pill.backgroundColor = renk(KOYU); pill.cornerRadius = pt(12);
-      pill.setPadding(pt(3), pt(14), pt(4), pt(14));
-      yaz(pill, gun.ad, 16, true, "#FFFFFF").lineLimit = 1;
+      ortaSira(r => {
+        const pill = r.addStack();
+        pill.backgroundColor = renk(KOYU); pill.cornerRadius = pt(12);
+        pill.setPadding(pt(3), pt(14), pt(4), pt(14));
+        yaz(pill, gun.ad, 16, true, "#FFFFFF").lineLimit = 1;
+      });
     } else {
-      const t = yaz(ortaSira(gercekEni(gun.ad, 16, true)), gun.ad, 16, true); t.lineLimit = 1; t.minimumScaleFactor = 0.7;
+      const t = ortaSira(r => yaz(r, gun.ad, 16, true)); t.lineLimit = 1; t.minimumScaleFactor = 0.7;
     }
-    const tr = yaz(ortaSira(gercekEni(gun.tarih, 12.5, bugun)), gun.tarih, 12.5, bugun, bugun ? KOYU : GRI); tr.lineLimit = 1;
+    const tr = ortaSira(r => yaz(r, gun.tarih, 12.5, bugun, bugun ? KOYU : GRI)); tr.lineLimit = 1;
     s.addSpacer();
   });
 
