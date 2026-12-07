@@ -92,8 +92,8 @@ public class AnaEkran extends Activity {
     }
 
     private void goster() {
-        File f = new File(getFilesDir(), ProgramWidget.DOSYA);
-        if (!f.exists()) return;
+        File f = ProgramWidget.gosterilecek(this);
+        if (f == null) return;
         Bitmap bm = BitmapFactory.decodeFile(f.getPath());
         if (bm != null) resim.setImageBitmap(bm);
     }
