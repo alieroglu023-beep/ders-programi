@@ -20,7 +20,10 @@ public class ResimSaglayici extends ContentProvider {
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        File f = new File(getContext().getFilesDir(), ProgramWidget.DOSYA);
+        // only the kept day pictures ("2026-12-07.png"), nothing else of the app's files
+        String ad = uri.getLastPathSegment();
+        if (ad == null || !ad.matches("\\d{4}-\\d{2}-\\d{2}\\.png")) throw new FileNotFoundException();
+        File f = new File(ProgramWidget.klasor(getContext()), ad);
         if (!f.exists()) throw new FileNotFoundException();
         return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
     }
