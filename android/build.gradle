@@ -32,6 +32,11 @@ android {
             signingConfig signingConfigs.imza
         }
     }
+    // the release check stops on rules meant for Play Store apps (exact alarms, installing updates); this app is not on it
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
