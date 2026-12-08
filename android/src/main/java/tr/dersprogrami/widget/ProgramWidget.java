@@ -6,8 +6,11 @@ import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -60,6 +63,7 @@ public class ProgramWidget extends AppWidgetProvider {
         final Context app = c.getApplicationContext();
         goster(app, null);
         geceYarisiKur(app);
+        isKur(app);
         new Thread(() -> {
             try {
                 boolean oldu = false;
@@ -149,15 +153,39 @@ public class ProgramWidget extends AppWidgetProvider {
         Intent i = new Intent(c, ProgramWidget.class).setAction(YENILE);
         rv.setOnClickPendingIntent(R.id.kok, PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         AppWidgetManager.getInstance(c).updateAppWidget(new ComponentName(c, ProgramWidget.class), rv);
+        // when, and with which day, the widget was last drawn: shown in the app, to see whether the phone lets it run
+        c.getSharedPreferences("durum", Context.MODE_PRIVATE).edit()
+                .putLong("son", System.currentTimeMillis()).putString("gun", f != null ? f.getName() : "").apply();
     }
 
-    /** Asks to be woken a minute after midnight (Turkey time), so the highlighted day moves on. */
+    /**
+     * Asks to be woken a minute after midnight (Turkey time), so the highlighted day moves on. An exact alarm when the
+     * phone allows it (the app declares USE_EXACT_ALARM); otherwise the system may move it by some minutes.
+     */
     static void geceYarisiKur(Context c) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         if (am == null) return;
         long zaman = ZonedDateTime.now(TR).toLocalDate().plusDays(1).atStartOfDay(TR).plusMinutes(1).toInstant().toEpochMilli();
         Intent i = new Intent(c, ProgramWidget.class).setAction(YENILE);
         PendingIntent pi = PendingIntent.getBroadcast(c, 1, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, zaman, pi);
+        try {
+            if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, zaman, pi);
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, zaman, pi);
+        } catch (SecurityException e) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, zaman, pi);
+        }
+    }
+
+    /**
+     * A second way in, should the phone drop the alarm: a job the system runs about every hour, kept across restarts.
+     * It switches to the day's kept picture (no internet needed) and checks the site when it can.
+     */
+    static void isKur(Context c) {
+        JobScheduler js = c.getSystemService(JobScheduler.class);
+        if (js == null || js.getPendingJob(Yenileyici.IS) != null) return;
+        js.schedule(new JobInfo.Builder(Yenileyici.IS, new ComponentName(c, Yenileyici.class))
+                .setPeriodic(60 * 60 * 1000L)
+                .setPersisted(true)
+                .build());
     }
 }
