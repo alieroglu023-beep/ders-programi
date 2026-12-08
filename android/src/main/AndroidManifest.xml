@@ -3,6 +3,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- a restart clears the midnight alarm: the widget sets it again -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- the midnight alarm on time: allowed by default up to Android 12, USE_EXACT_ALARM from Android 13 on -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- the "let it run in the background" button, and installing the app's own updates -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="false"
@@ -27,6 +33,12 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_bilgi" />
         </receiver>
+
+        <!-- the hourly job, a second way in should the phone drop the midnight alarm -->
+        <service
+            android:name=".Yenileyici"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- hands the schedule picture to the home screen app; it holds nothing but that picture -->
         <provider
